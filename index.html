@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="utf-8">
+<title>Excel匯入工具</title>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+
+<style>
+body{
+    font-family:Arial;
+    padding:30px;
+}
+
+button{
+    padding:10px 20px;
+}
+
+#msg{
+    margin-top:20px;
+}
+</style>
+
+</head>
+<body>
+
+<h2>Excel匯入工具</h2>
+
+<input type="file" id="excelFile" accept=".xlsx">
+
+<br><br>
+
+<button onclick="uploadExcel()">
+開始匯入
+</button>
+
+<div id="msg"></div>
+
+<script>
+
+const GAS_URL = "你的GAS部署網址";
+
+async function uploadExcel(){
+
+    const fileInput = document.getElementById("excelFile");
+
+    if(fileInput.files.length === 0){
+        alert("請選擇Excel");
+        return;
+    }
+
+    const file = fileInput.files[0];
+
+    const reader = new FileReader();
+
+    reader.onload = async function(e){
+
+        const data = new Uint8Array(e.target.result);
+
+        const workbook = XLSX.read(data,{
+            type:"array"
+        });
+
+        const sheetName = workbook.SheetNames[0];
+
+        const worksheet = workbook.Sheets[sheetName];
+
+        const rows = XLSX.utils.sheet_to_json(
+            worksheet,
+            {
+                header:1,
+                defval:""
+            }
+        );
+
+        const importRows = rows.slice(1);
+
+        const validRows = importRows.filter(row =>
+            row.some(cell => cell !== "")
+        );
+
+        const normalizedRows = validRows.map(row => {
+
+            const newRow = [];
+
+            for(let i=0;i<14;i++){
+                newRow.push(row[i] ?? "");
+            }
+
+            return newRow;
+
+        });
+
+        document.getElementById("msg").innerHTML =
+        "匯入中...";
+
+        const response = await fetch(
+            GAS_URL,
+            {
+                method:"POST",
+                body:JSON.stringify({
+                    rows:normalizedRows
+                })
+            }
+        );
+
+        const result = await response.json();
+
+        if(result.success){
+
+            document.getElementById("msg").innerHTML =
+            `成功匯入 ${result.count} 筆資料`;
+
+        }else{
+
+            document.getElementById("msg").innerHTML =
+            result.message;
+
+        }
+
+    };
+
+    reader.readAsArrayBuffer(file);
+
+}
+</script>
+
+</body>
+</html>
